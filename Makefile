@@ -13,7 +13,13 @@ SECTIONS := introduction vae assimilation experiments results conclusions
 SECTION_FILES := $(addprefix $(SECTION_DIR)/,$(addsuffix .tex,$(SECTIONS)))
 
 # Name of the flattened, single-file output (for submission/archiving)
-MERGED_FILE := manuscript
+MERGED_FILE := manuscript_merged
+
+# Name of the flattened file with all macros expanded (no \newcommand, \xspace, ...)
+CLEAN_FILE := manuscript
+
+# Script that expands macros and replaces \eqref{} by Eq.~(\ref{}) / Equation~(\ref{})
+PREPARE := prepare_submission.py
 
 # Name of the submission archive
 ZIP_FILE := submission.zip
@@ -22,10 +28,11 @@ ZIP_FILE := submission.zip
 PDFLATEX := pdflatex -interaction=nonstopmode
 BIBTEX := bibtex
 LATEXPAND := latexpand
+PYTHON := python3
 
 # --- Targets ---
 
-.PHONY: all clean view merge zip
+.PHONY: all clean view merge prepare zip
 
 # Default target: builds the PDF
 all: $(MAIN_FILE).pdf
@@ -51,11 +58,17 @@ merge: $(MAIN_FILE).tex $(SECTION_FILES)
 	$(LATEXPAND) $(MAIN_FILE).tex > $(MERGED_FILE).tex
 	@echo "Flattened file written to $(MERGED_FILE).tex"
 
+# Target to expand all user-defined macros in the flattened file and replace
+# \eqref (journals such as Copernicus do not accept \newcommand or \eqref).
+prepare: merge $(PREPARE)
+	$(PYTHON) $(PREPARE) $(MERGED_FILE).tex $(CLEAN_FILE).tex
+	@echo "Macro-free file written to $(CLEAN_FILE).tex"
+
 # Target to generate a submission zip archive with TeX sources, figures,
 # bibliography/style files, and class files.
-zip: merge
+zip: prepare
 	rm -f $(ZIP_FILE)
-	zip -r $(ZIP_FILE) $(MERGED_FILE).tex *.bst *.cls *.cfg *.sty *.bib figs/*.png figs/*.pdf
+	zip -r $(ZIP_FILE) $(MERGED_FILE).tex $(CLEAN_FILE).tex *.bst *.cls *.cfg *.sty *.bib figs/*.png figs/*.pdf
 	@echo "Submission archive written to $(ZIP_FILE)"
 
 # Target to open the generated PDF
@@ -68,6 +81,5 @@ clean:
 	      $(MAIN_FILE).toc $(MAIN_FILE).blg $(MAIN_FILE).bbl \
 	      $(MAIN_FILE).lof $(MAIN_FILE).lot $(MAIN_FILE).fls \
 	      $(MAIN_FILE).synctex.gz $(MAIN_FILE).pdf \
-		  $(MERGED_FILE).tex $(ZIP_FILE) \
-		  $(addprefix $(SECTION_DIR)/,$(addsuffix .aux,$(SECTIONS)))
-
+	      $(MERGED_FILE).tex $(CLEAN_FILE).tex $(ZIP_FILE) \
+	      $(addprefix $(SECTION_DIR)/,$(addsuffix .aux,$(SECTIONS)))
